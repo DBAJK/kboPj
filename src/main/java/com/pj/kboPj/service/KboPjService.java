@@ -41,8 +41,10 @@ public class KboPjService {
         kboPjDAO.updateUser(vo);
     }
 
-    public int  pointUpdate(KboPjVO vo) {
-        return kboPjDAO.pointUpdate(vo);
+    /** 포인트 증분 지급. 갱신 후 현재 포인트를 반환한다 */
+    public int addPoint(String userId, int point) {
+        kboPjDAO.addPoint(userId, point);
+        return kboPjDAO.findUserById(userId).getUserPoint();
     }
 
     public List<KboPjVO> selectPlayerStats(String recordType){

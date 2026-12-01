@@ -53,9 +53,10 @@
 </div>
 </div>
 <script>
-    let targetNumber = '';
+    // 정답 · 판정 · 포인트 계산은 서버(/service/game/*)에서 한다. 화면은 입력 검증과 표시만 담당
     let attempts = 0;
     let gameHistory = [];
+    let gameOver = false;
     let bestScore = localStorage.getItem('bestScore') || null;
 
     // 페이지 로드 시 초기화
@@ -70,17 +71,6 @@
             }
         });
     });
-
-    function generateTargetNumber() {
-        let numbers = [];
-        while (numbers.length < 3) {
-            let digit = Math.floor(Math.random() * 10);
-            if (!numbers.includes(digit)) {
-                numbers.push(digit);
-            }
-        }
-        return numbers.join('');
-    }
 
     function validateInput(guess) {
         if (guess.length !== 3) {
@@ -99,105 +89,76 @@
         return null;
     }
 
-    function calculateResult(guess, target) {
-        let strikes = 0;
-        let balls = 0;
-
-        for (let i = 0; i < 3; i++) {
-            if (guess[i] === target[i]) {
-                strikes++;
-            } else if (target.includes(guess[i])) {
-                balls++;
-            }
-        }
-
-        return { strikes, balls };
-    }
-
     function makeGuess() {
+        if (gameOver) return;
+
         const guessInput = document.getElementById('guessInput');
         const guess = guessInput.value.trim();
         const errorElement = document.getElementById('errorMessage');
 
-        // 입력 검증
+        // 입력 검증 (서버에서도 다시 검증)
         const error = validateInput(guess);
         if (error) {
             errorElement.textContent = error;
             return;
         }
-
         errorElement.textContent = '';
-        attempts++;
-
-        const result = calculateResult(guess, targetNumber);
-        const historyItem = {
-            guess: guess,
-            strikes: result.strikes,
-            balls: result.balls,
-            attempt: attempts
-        };
-
-        gameHistory.push(historyItem);
-        updateHistory();
-        updateAttempts();
-
-        if (result.strikes === 3) {
-            // 게임 성공
-            showSuccessMessage();
-            updateBestScore();
-            guessInput.disabled = true;
-        }
-
-        guessInput.value = '';
-        guessInput.focus();
-   }
-
-    function calculatePoint(attempts) {
-        if (attempts <= 3) return 1000;
-        if (attempts <= 5) return 500;
-        return 100;
-    }
-
-    function showSuccessMessage() {
-        const messageDiv = document.getElementById('message');
-        const point = calculatePoint(attempts);
-        const userName = '<c:out value="${sessionScope.userName}" default=""/>';
-        const userPointStr = '<c:out value="${sessionScope.userPoint}" default="0"/>';
-        const userPoint = parseInt(userPointStr, 10);
-        const totalPoint = point + userPoint;
-        if(userName != null && userName != '' ){
-            messageDiv.innerHTML = `
-                <div class="success-message">
-                    축하합니다! ${'${attempts}'}번 만에 맞추셨습니다!<br>
-                    정답: ${'${targetNumber}'}<br>
-                    🎁 획득한 포인트: <strong>${'${point}'}점</strong><br>
-                    총 포인트: ${'${totalPoint}'}포인트
-                </div>
-            `;
-        }else{
-            messageDiv.innerHTML = `
-                <div class="success-message">
-                    축하합니다! ${'${attempts}'}번 만에 맞추셨습니다!<br>
-                    정답: ${'${targetNumber}'}<br>
-                </div>
-            `;
-            return;
-        }
 
         $.ajax({
             type: "POST",
-            url: "/service/updatePoint",
-            data: {
-                point: totalPoint
-            },
-            success: function(response) {
-                console.log("포인트 업데이트 성공:", response);
-                document.querySelector(".dropdown-menu .user-point").innerText = totalPoint;
+            url: "/service/game/guess",
+            data: { guess: guess },
+            success: function(res) {
+                if (res.status !== 'ok') {
+                    errorElement.textContent = res.message || '요청을 처리하지 못했습니다.';
+                    return;
+                }
+
+                attempts = res.attempts;
+                gameHistory.push({
+                    guess: guess,
+                    strikes: res.strikes,
+                    balls: res.balls,
+                    attempt: res.attempts
+                });
+                updateHistory();
+                updateAttempts();
+
+                if (res.solved) {
+                    gameOver = true;
+                    showSuccessMessage(res);
+                    updateBestScore();
+                    guessInput.disabled = true;
+                }
             },
             error: function(xhr, status, error) {
-                console.error("포인트 업데이트 실패:", error);
+                console.error("판정 요청 실패:", error);
+                errorElement.textContent = '판정 요청에 실패했습니다.';
             }
         });
+
+        guessInput.value = '';
+        guessInput.focus();
+    }
+
+    function showSuccessMessage(res) {
+        const messageDiv = document.getElementById('message');
+        let html = `
+            <div class="success-message">
+                축하합니다! ${'${res.attempts}'}번 만에 맞추셨습니다!<br>
+                정답: ${'${res.answer}'}<br>`;
+
+        // 로그인 사용자만 서버가 포인트를 지급한다
+        if (res.point !== undefined) {
+            html += `
+                🎁 획득한 포인트: <strong>${'${res.point}'}점</strong><br>
+                총 포인트: ${'${res.totalPoint}'}포인트`;
+            const pointElement = document.querySelector(".dropdown-menu .user-point");
+            if (pointElement) {
+                pointElement.innerText = res.totalPoint + ' point';
+            }
+        }
+        messageDiv.innerHTML = html + '</div>';
     }
 
     function updateHistory() {
@@ -248,20 +209,30 @@
     }
 
     function initGame() {
-        targetNumber = generateTargetNumber();
         attempts = 0;
         gameHistory = [];
+        gameOver = false;
 
-        document.getElementById('guessInput').disabled = false;
-        document.getElementById('guessInput').value = '';
-        document.getElementById('guessInput').focus();
+        const guessInput = document.getElementById('guessInput');
+        guessInput.disabled = true; // 서버에 새 게임이 만들어진 뒤 입력 허용
+        guessInput.value = '';
         document.getElementById('message').innerHTML = '';
         document.getElementById('errorMessage').textContent = '';
         document.getElementById('history').innerHTML = '';
-
         updateAttempts();
 
-        console.log('게임 초기화 완료. 정답:', targetNumber);
+        $.ajax({
+            type: "POST",
+            url: "/service/game/start",
+            success: function() {
+                guessInput.disabled = false;
+                guessInput.focus();
+            },
+            error: function(xhr, status, error) {
+                console.error("게임 시작 실패:", error);
+                document.getElementById('errorMessage').textContent = '게임을 시작하지 못했습니다. 새로고침 해주세요.';
+            }
+        });
     }
 
     function newGame() {

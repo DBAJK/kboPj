@@ -48,9 +48,10 @@
         WHERE userId = #{userId}
     </update>
 
-    <update id="pointUpdate" parameterType="com.pj.kboPj.vo.KboPjVO">
+    <!-- 포인트는 증분으로만 갱신한다 (클라이언트가 보낸 총합을 덮어쓰지 않음, 동시 요청에도 누적 유지) -->
+    <update id="addPoint">
         UPDATE usertable
-        SET userPoint = #{userPoint}
+        SET userPoint = userPoint + #{point}
         WHERE userId = #{userId}
     </update>
 

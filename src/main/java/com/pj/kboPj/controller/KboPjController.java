@@ -1,5 +1,6 @@
 package com.pj.kboPj.controller;
 
+import com.pj.kboPj.service.BaseballGame;
 import com.pj.kboPj.service.KboPjService;
 import com.pj.kboPj.vo.KboPjVO;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +21,8 @@ import java.util.stream.Collectors;
 
 @Controller
 public class KboPjController {
+    private static final String BASEBALL_GAME_KEY = "baseballGame";
+
     @Autowired(required = false)
     KboPjService kboPjService;
 
@@ -143,14 +146,9 @@ public class KboPjController {
                 }
 
                 if (totalRewardPoint > 0) {
-                    // 포인트 누적
-                    KboPjVO updateVO = new KboPjVO();
-                    updateVO.setUserId(vo.getUserId());
-                    updateVO.setUserPoint(userChk.getUserPoint() + totalRewardPoint);
-                    kboPjService.pointUpdate(updateVO);
-
-                    // 세션 갱신
-                    session.setAttribute("userPoint", updateVO.getUserPoint());
+                    // 포인트 누적 (증분) 후 세션 갱신
+                    int currentPoint = kboPjService.addPoint(vo.getUserId(), totalRewardPoint);
+                    session.setAttribute("userPoint", currentPoint);
                 }
             } catch (Exception e) {
                 e.printStackTrace(); // 실 서비스에서는 로깅 처리
@@ -213,25 +211,60 @@ public class KboPjController {
             e.printStackTrace();
         }
     }
-    // 포인트 업데이트
-    @PostMapping("/service/updatePoint")
+    // 숫자야구 : 새 게임. 정답은 세션에만 둔다
+    @PostMapping("/service/game/start")
     @ResponseBody
-    public String updatePoint(HttpSession session, KboPjVO vo, @RequestParam("point") int point) {
-        String userId = (String) session.getAttribute("userId");
-        if (userId == null) {
-            return "fail";
-        }
-        vo.setUserId(userId);
-        vo.setUserPoint(point);
+    public Map<String, Object> startGame(HttpSession session) {
+        session.setAttribute(BASEBALL_GAME_KEY, BaseballGame.newGame());
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", "ok");
+        return result;
+    }
 
-        int result = kboPjService.pointUpdate(vo); // 이 메서드는 userId 기준으로 포인트 누적시키는 로직
-
-        if (result > 0) {
-            session.setAttribute("userPoint", point);
-            return "success";
-        } else {
-            return "fail";
+    // 숫자야구 : 추측 1회 판정. 정답이면 서버가 시도 횟수로 포인트를 계산해 지급한다
+    @PostMapping("/service/game/guess")
+    @ResponseBody
+    public Map<String, Object> guess(HttpSession session, @RequestParam("guess") String guess) {
+        Map<String, Object> result = new HashMap<>();
+        BaseballGame game = (BaseballGame) session.getAttribute(BASEBALL_GAME_KEY);
+        if (game == null || game.isSolved()) {
+            result.put("status", "noGame");
+            result.put("message", "새 게임을 시작해주세요.");
+            return result;
         }
+        String error = BaseballGame.validate(guess);
+        if (error != null) {
+            result.put("status", "invalid");
+            result.put("message", error);
+            return result;
+        }
+
+        BaseballGame.Result judged;
+        try {
+            judged = game.guess(guess);
+        } catch (IllegalStateException e) {
+            result.put("status", "noGame");
+            result.put("message", "새 게임을 시작해주세요.");
+            return result;
+        }
+        result.put("status", "ok");
+        result.put("strikes", judged.getStrikes());
+        result.put("balls", judged.getBalls());
+        result.put("attempts", judged.getAttempts());
+        result.put("solved", judged.isSolved());
+
+        if (judged.isSolved()) {
+            result.put("answer", game.getAnswer());
+            String userId = (String) session.getAttribute("userId");
+            if (userId != null) {
+                int point = BaseballGame.pointFor(judged.getAttempts());
+                int totalPoint = kboPjService.addPoint(userId, point);
+                session.setAttribute("userPoint", totalPoint);
+                result.put("point", point);
+                result.put("totalPoint", totalPoint);
+            }
+        }
+        return result;
     }
 
     @GetMapping("/service/fanBulletinBoard")
@@ -369,5 +402,4 @@ public class KboPjController {
         }
     }
 
-//            ticketService.pointUpdate(vo);
 }

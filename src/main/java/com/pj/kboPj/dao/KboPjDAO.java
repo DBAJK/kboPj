@@ -20,7 +20,7 @@ public interface KboPjDAO {
 
     void updateUser(KboPjVO vo) throws Exception;
 
-    int pointUpdate(KboPjVO vo);
+    int addPoint(@Param("userId") String userId, @Param("point") int point);
 
     List<KboPjVO> selectPlayerStats(String recordType);
 
