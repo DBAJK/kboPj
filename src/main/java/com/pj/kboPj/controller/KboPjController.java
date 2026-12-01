@@ -1,5 +1,6 @@
 package com.pj.kboPj.controller;
 
+import com.pj.kboPj.service.BaseballGame;
 import com.pj.kboPj.service.KboPjService;
 import com.pj.kboPj.vo.KboPjVO;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +21,8 @@ import java.util.stream.Collectors;
 
 @Controller
 public class KboPjController {
+    private static final String BASEBALL_GAME_KEY = "baseballGame";
+
     @Autowired(required = false)
     KboPjService kboPjService;
 
@@ -101,8 +104,7 @@ public class KboPjController {
     public String loginCheck(HttpServletRequest request, KboPjVO vo) {
         String userName = "";
         vo.setUserId(request.getParameter("userId"));
-        vo.setUserPwd(request.getParameter("userPwd"));
-        KboPjVO userChk = kboPjService.userChk(vo);
+        KboPjVO userChk = kboPjService.login(vo.getUserId(), request.getParameter("userPwd"));
 
         if(userChk != null){
             HttpSession session = request.getSession();
@@ -114,46 +116,14 @@ public class KboPjController {
             session.setAttribute("userTeamLogo", userChk.getTeamLogo());
             session.setAttribute("userTeamName", userChk.getTeamName());
             session.setAttribute("userTeamId", userChk.getTeamId());
+            // 지난 경기의 미판정 예측을 정산한다 (로그인 시점 지연 판정)
             try {
-                int userSeq = userChk.getUserSeq();
-
-                List<KboPjVO> predictions = kboPjService.getUnjudgedPredictions(userSeq);
-
-                int totalRewardPoint = 0;
-
-                for (KboPjVO prediction : predictions) {
-                    int gameId = prediction.getGame_id();
-                    int predictedTeamId = prediction.getTeamId();
-                    prediction.getPrediction_id();
-
-                    Integer winnerTeamId = kboPjService.findWinnerTeamIdByGameId(gameId); // 실제 승리 팀
-
-                    if (winnerTeamId != null) {
-                        if (predictedTeamId == winnerTeamId) {
-                            // 예측 성공
-                            totalRewardPoint += 500;
-                            prediction.setIs_correct("win");
-                        } else {
-                            prediction.setIs_correct("lose");
-                        }
-                    }else{
-                        prediction.setIs_correct("lose");
-                    }
-                    kboPjService.updatePredictionResult(prediction);
-                }
-
-                if (totalRewardPoint > 0) {
-                    // 포인트 누적
-                    KboPjVO updateVO = new KboPjVO();
-                    updateVO.setUserId(vo.getUserId());
-                    updateVO.setUserPoint(userChk.getUserPoint() + totalRewardPoint);
-                    kboPjService.pointUpdate(updateVO);
-
-                    // 세션 갱신
-                    session.setAttribute("userPoint", updateVO.getUserPoint());
+                int reward = kboPjService.settlePredictions(userChk.getUserSeq(), vo.getUserId());
+                if (reward > 0) {
+                    session.setAttribute("userPoint", kboPjService.findUserById(vo.getUserId()).getUserPoint());
                 }
             } catch (Exception e) {
-                e.printStackTrace(); // 실 서비스에서는 로깅 처리
+                e.printStackTrace(); // 정산 실패는 로그인 자체를 막지 않는다 (트랜잭션 롤백 후 다음 로그인에 재시도)
             }
 
             return userName; // 로그인 성공
@@ -200,38 +170,82 @@ public class KboPjController {
     // 정보 수정
     @RequestMapping("/updateUsersInfo")
     @ResponseBody
-    public void updateUsersInfo(HttpServletRequest request, KboPjVO vo){
-        HttpSession session = request.getSession();
-        try {
-            vo.setUserId(request.getParameter("userId"));
-            vo.setUserPwd(request.getParameter("userPwd"));
-            vo.setUserName(request.getParameter("userName"));
-            kboPjService.updateUser(vo);
-            session.setAttribute("userName", request.getParameter("userName"));
-        } catch (Exception e) {
-            // TODO Auto-generated catch block
-            e.printStackTrace();
-        }
-    }
-    // 포인트 업데이트
-    @PostMapping("/service/updatePoint")
-    @ResponseBody
-    public String updatePoint(HttpSession session, KboPjVO vo, @RequestParam("point") int point) {
-        String userId = (String) session.getAttribute("userId");
+    public String updateUsersInfo(HttpServletRequest request, KboPjVO vo){
+        HttpSession session = request.getSession(false);
+        // 수정 대상은 요청 파라미터가 아니라 로그인한 본인(세션)으로 정한다
+        String userId = session == null ? null : (String) session.getAttribute("userId");
         if (userId == null) {
             return "fail";
         }
-        vo.setUserId(userId);
-        vo.setUserPoint(point);
-
-        int result = kboPjService.pointUpdate(vo); // 이 메서드는 userId 기준으로 포인트 누적시키는 로직
-
-        if (result > 0) {
-            session.setAttribute("userPoint", point);
+        try {
+            vo.setUserId(userId);
+            vo.setUserPwd(request.getParameter("userPwd"));
+            vo.setUserName(request.getParameter("userName"));
+            kboPjService.updateUser(vo);
+            String userName = request.getParameter("userName");
+            if (userName != null && !userName.isEmpty()) {
+                session.setAttribute("userName", userName);
+            }
             return "success";
-        } else {
+        } catch (Exception e) {
+            e.printStackTrace();
             return "fail";
         }
+    }
+    // 숫자야구 : 새 게임. 정답은 세션에만 둔다
+    @PostMapping("/service/game/start")
+    @ResponseBody
+    public Map<String, Object> startGame(HttpSession session) {
+        session.setAttribute(BASEBALL_GAME_KEY, BaseballGame.newGame());
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", "ok");
+        return result;
+    }
+
+    // 숫자야구 : 추측 1회 판정. 정답이면 서버가 시도 횟수로 포인트를 계산해 지급한다
+    @PostMapping("/service/game/guess")
+    @ResponseBody
+    public Map<String, Object> guess(HttpSession session, @RequestParam("guess") String guess) {
+        Map<String, Object> result = new HashMap<>();
+        BaseballGame game = (BaseballGame) session.getAttribute(BASEBALL_GAME_KEY);
+        if (game == null || game.isSolved()) {
+            result.put("status", "noGame");
+            result.put("message", "새 게임을 시작해주세요.");
+            return result;
+        }
+        String error = BaseballGame.validate(guess);
+        if (error != null) {
+            result.put("status", "invalid");
+            result.put("message", error);
+            return result;
+        }
+
+        BaseballGame.Result judged;
+        try {
+            judged = game.guess(guess);
+        } catch (IllegalStateException e) {
+            result.put("status", "noGame");
+            result.put("message", "새 게임을 시작해주세요.");
+            return result;
+        }
+        result.put("status", "ok");
+        result.put("strikes", judged.getStrikes());
+        result.put("balls", judged.getBalls());
+        result.put("attempts", judged.getAttempts());
+        result.put("solved", judged.isSolved());
+
+        if (judged.isSolved()) {
+            result.put("answer", game.getAnswer());
+            String userId = (String) session.getAttribute("userId");
+            if (userId != null) {
+                int point = BaseballGame.pointFor(judged.getAttempts());
+                int totalPoint = kboPjService.addPoint(userId, point);
+                session.setAttribute("userPoint", totalPoint);
+                result.put("point", point);
+                result.put("totalPoint", totalPoint);
+            }
+        }
+        return result;
     }
 
     @GetMapping("/service/fanBulletinBoard")
@@ -300,8 +314,8 @@ public class KboPjController {
             vo.setTeamId(teamId);
             vo.setUserSeq(userSeq);
 
-            kboPjService.updateFanBoard(vo);
-            return "success";
+            // 작성자 · 팀이 일치하는 글만 수정된다
+            return kboPjService.updateFanBoard(vo) == 1 ? "success" : "fail";
         } catch (Exception e) {
             e.printStackTrace();
             return "error";
@@ -310,15 +324,19 @@ public class KboPjController {
 
     @RequestMapping(value = "/service/deleteBoard", method = RequestMethod.POST)
     @ResponseBody
-    public void delFanBoard(HttpSession session, KboPjVO vo, Model model,
+    public String delFanBoard(HttpSession session, KboPjVO vo,
                               @RequestParam("boardId") int boardId) {
-        int teamId = (int) session.getAttribute("userTeamId");
-        int userSeq = (int) session.getAttribute("userSeq");
+        Integer teamId = (Integer) session.getAttribute("userTeamId");
+        Integer userSeq = (Integer) session.getAttribute("userSeq");
+        if (teamId == null || userSeq == null) {
+            return "fail";
+        }
         vo.setBoardId(boardId);
         vo.setTeamId(teamId);
         vo.setUserSeq(userSeq);
 
-        kboPjService.delFanBoard(vo);
+        // 작성자 · 팀이 일치하는 글만 삭제된다
+        return kboPjService.delFanBoard(vo) == 1 ? "success" : "fail";
     }
 
 
@@ -369,5 +387,4 @@ public class KboPjController {
         }
     }
 
-//            ticketService.pointUpdate(vo);
 }

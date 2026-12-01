@@ -89,7 +89,6 @@
             if (!checkExistData(joinForm.userBirty, "생년월일")) return false;
             if (confirm("회원가입 하시겠습니까?")) {
                 var params = $("#joinForm").serialize();
-                console.log(params);
                 $.ajax({
                     url: '/saveJoinForm',
                     data: params,

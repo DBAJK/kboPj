@@ -234,6 +234,10 @@
             type: 'POST',
             data: { boardId: boardId },
             success: function (res) {
+                if (res !== "success") {
+                    alert("본인이 작성한 글만 삭제할 수 있습니다.");
+                    return;
+                }
                 alert("삭제되었습니다.");
                 getBoardAll();  // 목록 새로고침
             },
@@ -290,7 +294,11 @@
                 boardId: boardId,
                 boardTitle: updatedTitle
             },
-            success: function() {
+            success: function(res) {
+                if (res !== "success") {
+                    alert("본인이 작성한 글만 수정할 수 있습니다.");
+                    return;
+                }
                 alert("수정 완료");
                 getBoardAll(); // 목록 다시 불러오기
             },

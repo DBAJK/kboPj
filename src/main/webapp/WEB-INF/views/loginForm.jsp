@@ -29,7 +29,6 @@
 <script type="text/javascript" >
     function loginChk(){
         var params =$("#loginForm").serialize();
-        console.log(params);
         $.ajax({
             type : "post",
             url : "/service/loginForm",

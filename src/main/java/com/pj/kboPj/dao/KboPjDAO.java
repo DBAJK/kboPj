@@ -14,29 +14,31 @@ public interface KboPjDAO {
 
     void saveJoinForm(KboPjVO vo) throws Exception;
 
-    KboPjVO userChk(KboPjVO vo);
+    KboPjVO findLoginUser(String userId);
+
+    int updatePassword(@Param("userId") String userId, @Param("userPwd") String userPwd);
 
     KboPjVO findUserById(String userId);
 
     void updateUser(KboPjVO vo) throws Exception;
 
-    int pointUpdate(KboPjVO vo);
+    int addPoint(@Param("userId") String userId, @Param("point") int point);
 
     List<KboPjVO> selectPlayerStats(String recordType);
 
     List<KboPjVO> selectAllBoards(KboPjVO vo);
     int countBoards(KboPjVO vo);
 
-    void delFanBoard(KboPjVO vo);
+    int delFanBoard(KboPjVO vo);
 
     void insertFanBoard(KboPjVO vo);
-    void updateFanBoard(KboPjVO vo);
+    int updateFanBoard(KboPjVO vo);
 
     List<KboPjVO> selectGamesByDate(KboPjVO vo);
 
     int insertPredictionMatch(KboPjVO vo);
     List<KboPjVO> getUnjudgedPredictions(int userSeq);
     Integer findWinnerTeamIdByGameId(int gameId);
-    void updatePredictionResult(KboPjVO prediction);
+    int updatePredictionResult(KboPjVO prediction);
 
 }
