@@ -116,41 +116,14 @@ public class KboPjController {
             session.setAttribute("userTeamLogo", userChk.getTeamLogo());
             session.setAttribute("userTeamName", userChk.getTeamName());
             session.setAttribute("userTeamId", userChk.getTeamId());
+            // 지난 경기의 미판정 예측을 정산한다 (로그인 시점 지연 판정)
             try {
-                int userSeq = userChk.getUserSeq();
-
-                List<KboPjVO> predictions = kboPjService.getUnjudgedPredictions(userSeq);
-
-                int totalRewardPoint = 0;
-
-                for (KboPjVO prediction : predictions) {
-                    int gameId = prediction.getGame_id();
-                    int predictedTeamId = prediction.getTeamId();
-                    prediction.getPrediction_id();
-
-                    Integer winnerTeamId = kboPjService.findWinnerTeamIdByGameId(gameId); // 실제 승리 팀
-
-                    if (winnerTeamId != null) {
-                        if (predictedTeamId == winnerTeamId) {
-                            // 예측 성공
-                            totalRewardPoint += 500;
-                            prediction.setIs_correct("win");
-                        } else {
-                            prediction.setIs_correct("lose");
-                        }
-                    }else{
-                        prediction.setIs_correct("lose");
-                    }
-                    kboPjService.updatePredictionResult(prediction);
-                }
-
-                if (totalRewardPoint > 0) {
-                    // 포인트 누적 (증분) 후 세션 갱신
-                    int currentPoint = kboPjService.addPoint(vo.getUserId(), totalRewardPoint);
-                    session.setAttribute("userPoint", currentPoint);
+                int reward = kboPjService.settlePredictions(userChk.getUserSeq(), vo.getUserId());
+                if (reward > 0) {
+                    session.setAttribute("userPoint", kboPjService.findUserById(vo.getUserId()).getUserPoint());
                 }
             } catch (Exception e) {
-                e.printStackTrace(); // 실 서비스에서는 로깅 처리
+                e.printStackTrace(); // 정산 실패는 로그인 자체를 막지 않는다 (트랜잭션 롤백 후 다음 로그인에 재시도)
             }
 
             return userName; // 로그인 성공

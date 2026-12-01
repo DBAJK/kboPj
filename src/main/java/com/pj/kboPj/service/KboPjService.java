@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -19,6 +20,7 @@ import java.util.stream.Collectors;
 public class KboPjService {
     private final ObjectMapper objectMapper = new ObjectMapper(); // ObjectMapper 인스턴스 생성
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private static final int PREDICTION_REWARD_POINT = 500;
 
     @Autowired(required = false)
     private KboPjDAO kboPjDAO;
@@ -155,14 +157,30 @@ public class KboPjService {
     public int  predictionMatchInsert(KboPjVO vo) {
         return kboPjDAO.insertPredictionMatch(vo);
     }
-    public List<KboPjVO> getUnjudgedPredictions(int userSeq){
-        return kboPjDAO.getUnjudgedPredictions(userSeq);
-    }
-    public Integer findWinnerTeamIdByGameId(int gameId){
-        return kboPjDAO.findWinnerTeamIdByGameId(gameId);
-    }
-    public void updatePredictionResult(KboPjVO prediction){
-        kboPjDAO.updatePredictionResult(prediction);
+    /**
+     * 사용자의 미판정 예측(지난 경기)을 판정하고 적중 포인트를 지급한다. 지급한 포인트 합계를 반환.
+     * - 판정 · 포인트 지급을 한 트랜잭션으로 묶어 중간 실패 시 함께 롤백
+     * - 판정 UPDATE 는 아직 미판정인 행에만 적용되므로, 같은 사용자의 로그인이 동시에 일어나도
+     *   한 예측에 대한 포인트는 한 번만 지급된다
+     * - 승리 팀이 없는 경기(무승부 등)는 기존 규칙대로 lose 처리
+     */
+    @Transactional
+    public int settlePredictions(int userSeq, String userId) {
+        int reward = 0;
+        for (KboPjVO prediction : kboPjDAO.getUnjudgedPredictions(userSeq)) {
+            Integer winnerTeamId = kboPjDAO.findWinnerTeamIdByGameId(prediction.getGame_id());
+            boolean correct = winnerTeamId != null && winnerTeamId == prediction.getTeamId();
+            prediction.setIs_correct(correct ? "win" : "lose");
+
+            int updated = kboPjDAO.updatePredictionResult(prediction);
+            if (updated == 1 && correct) {
+                reward += PREDICTION_REWARD_POINT;
+            }
+        }
+        if (reward > 0) {
+            kboPjDAO.addPoint(userId, reward);
+        }
+        return reward;
     }
 
 }

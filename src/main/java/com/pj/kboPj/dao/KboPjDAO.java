@@ -39,6 +39,6 @@ public interface KboPjDAO {
     int insertPredictionMatch(KboPjVO vo);
     List<KboPjVO> getUnjudgedPredictions(int userSeq);
     Integer findWinnerTeamIdByGameId(int gameId);
-    void updatePredictionResult(KboPjVO prediction);
+    int updatePredictionResult(KboPjVO prediction);
 
 }

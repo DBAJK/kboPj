@@ -196,7 +196,7 @@
     <select id="getUnjudgedPredictions" parameterType="int" resultType="com.pj.kboPj.vo.KboPjVO">
         SELECT mp.prediction_id, mp.userSeq, mp.game_id, mp.teamID, mp.prediction_time, mp.is_correct
         FROM match_predicitions mp
-            LEFT JOIN kbopj.scoreboard s on mp.game_id = s.game_id
+            JOIN scoreboard s on mp.game_id = s.game_id
         WHERE mp.userSeq = #{userSeq}
             AND (mp.is_correct IS NULL OR mp.is_correct = '')
             AND s.game_date &lt; CURDATE()
@@ -217,6 +217,7 @@
         UPDATE match_predicitions
         SET is_correct = #{is_correct}
         WHERE prediction_id = #{prediction_id}
+            AND (is_correct IS NULL OR is_correct = '')
     </update>
 
 </mapper>
