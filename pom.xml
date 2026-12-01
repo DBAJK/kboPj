@@ -159,6 +159,13 @@
       <artifactId>jackson-annotations</artifactId>
       <version>2.13.3</version>
     </dependency>
+    <!-- 비밀번호 해시 (BCrypt) -->
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-crypto</artifactId>
+      <version>5.7.11</version>
+    </dependency>
+
     <dependency>
       <groupId>junit</groupId>
       <artifactId>junit</artifactId>

@@ -104,8 +104,7 @@ public class KboPjController {
     public String loginCheck(HttpServletRequest request, KboPjVO vo) {
         String userName = "";
         vo.setUserId(request.getParameter("userId"));
-        vo.setUserPwd(request.getParameter("userPwd"));
-        KboPjVO userChk = kboPjService.userChk(vo);
+        KboPjVO userChk = kboPjService.login(vo.getUserId(), request.getParameter("userPwd"));
 
         if(userChk != null){
             HttpSession session = request.getSession();
@@ -198,17 +197,26 @@ public class KboPjController {
     // 정보 수정
     @RequestMapping("/updateUsersInfo")
     @ResponseBody
-    public void updateUsersInfo(HttpServletRequest request, KboPjVO vo){
-        HttpSession session = request.getSession();
+    public String updateUsersInfo(HttpServletRequest request, KboPjVO vo){
+        HttpSession session = request.getSession(false);
+        // 수정 대상은 요청 파라미터가 아니라 로그인한 본인(세션)으로 정한다
+        String userId = session == null ? null : (String) session.getAttribute("userId");
+        if (userId == null) {
+            return "fail";
+        }
         try {
-            vo.setUserId(request.getParameter("userId"));
+            vo.setUserId(userId);
             vo.setUserPwd(request.getParameter("userPwd"));
             vo.setUserName(request.getParameter("userName"));
             kboPjService.updateUser(vo);
-            session.setAttribute("userName", request.getParameter("userName"));
+            String userName = request.getParameter("userName");
+            if (userName != null && !userName.isEmpty()) {
+                session.setAttribute("userName", userName);
+            }
+            return "success";
         } catch (Exception e) {
-            // TODO Auto-generated catch block
             e.printStackTrace();
+            return "fail";
         }
     }
     // 숫자야구 : 새 게임. 정답은 세션에만 둔다

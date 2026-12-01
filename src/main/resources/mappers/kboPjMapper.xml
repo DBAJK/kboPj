@@ -17,14 +17,22 @@
     </insert>
 
 
-    <select id="userChk" parameterType="com.pj.kboPj.vo.KboPjVO" resultType="com.pj.kboPj.vo.KboPjVO">
+    <!-- 로그인 대상 조회. 비밀번호 비교는 SQL 이 아니라 서비스에서 BCrypt 로 한다 -->
+    <select id="findLoginUser" parameterType="String" resultType="com.pj.kboPj.vo.KboPjVO">
         SELECT u.userSeq, u.userId, u.userPwd, u.userName
             , u.userPhoneNumber, u.userPoint, u.createdAt, u.MDF_DT, u.userBirty
             , kt.teamID, kt.teamName, kt.teamLogo
         FROM usertable u
              LEFT JOIN kboteam kt ON u.teamID = kt.teamID
-        WHERE userId = #{userId} AND userPwd = #{userPwd}
+        WHERE userId = #{userId}
     </select>
+
+    <!-- 기존 평문 비밀번호 계정이 로그인할 때 BCrypt 해시로 바꿔 저장 -->
+    <update id="updatePassword">
+        UPDATE usertable
+        SET userPwd = #{userPwd}
+        WHERE userId = #{userId}
+    </update>
 
     <select id="findUserById" parameterType="String" resultType="com.pj.kboPj.vo.KboPjVO">
         SELECT  u.userId, u.userPwd, u.userName, u.userPhoneNumber, u.userPoint, u.email

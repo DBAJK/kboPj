@@ -64,12 +64,15 @@
             }
             if (confirm("비밀번호/이름을 변경 하시겠습니까?")) {
                 var params = $("#joinForm").serialize();
-                console.log(params);
                 $.ajax({
                     url: '/updateUsersInfo',
                     data: params,
                     type: 'POST',
                     success: function(data) {
+                        if (data !== "success") {
+                            alert("로그인 정보가 없어 변경하지 못했습니다. 다시 로그인해주세요.");
+                            return;
+                        }
                         alert("계정이 업데이트 되었습니다.");
                         location.href = "/mainForm";
                     },

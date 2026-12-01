@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pj.kboPj.dao.KboPjDAO;
 import com.pj.kboPj.vo.KboPjVO;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -16,12 +18,14 @@ import java.util.stream.Collectors;
 @Service
 public class KboPjService {
     private final ObjectMapper objectMapper = new ObjectMapper(); // ObjectMapper 인스턴스 생성
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     @Autowired(required = false)
     private KboPjDAO kboPjDAO;
 
 
     public void saveJoinForm(KboPjVO vo) throws Exception{
+        vo.setUserPwd(passwordEncoder.encode(vo.getUserPwd()));
         kboPjDAO.saveJoinForm(vo);
     }
 
@@ -29,8 +33,35 @@ public class KboPjService {
         return kboPjDAO.idCheck(userId);
     }
 
-    public KboPjVO userChk(KboPjVO vo){
-        return kboPjDAO.userChk(vo);
+    /**
+     * 로그인. 아이디로 조회한 뒤 BCrypt 로 비밀번호를 확인한다. 실패하면 null.
+     * 리팩토링 이전에 가입한 평문 비밀번호 계정은 로그인에 성공하는 순간 해시로 바꿔 저장한다.
+     */
+    public KboPjVO login(String userId, String rawPassword) {
+        if (userId == null || rawPassword == null || rawPassword.isEmpty()) {
+            return null;
+        }
+        KboPjVO user = kboPjDAO.findLoginUser(userId);
+        if (user == null || user.getUserPwd() == null) {
+            return null;
+        }
+
+        String stored = user.getUserPwd();
+        boolean matched;
+        if (isBcryptHash(stored)) {
+            matched = passwordEncoder.matches(rawPassword, stored);
+        } else {
+            matched = stored.equals(rawPassword);
+            if (matched) {
+                kboPjDAO.updatePassword(userId, passwordEncoder.encode(rawPassword));
+            }
+        }
+        user.setUserPwd(null); // 비밀번호는 서비스 밖으로 내보내지 않는다
+        return matched ? user : null;
+    }
+
+    private boolean isBcryptHash(String value) {
+        return value.startsWith("$2a$") || value.startsWith("$2b$") || value.startsWith("$2y$");
     }
 
     public KboPjVO findUserById(String userId){
@@ -38,6 +69,9 @@ public class KboPjService {
     }
 
     public void updateUser(KboPjVO vo) throws Exception{
+        if (vo.getUserPwd() != null && !vo.getUserPwd().isEmpty()) {
+            vo.setUserPwd(passwordEncoder.encode(vo.getUserPwd()));
+        }
         kboPjDAO.updateUser(vo);
     }
 

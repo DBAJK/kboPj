@@ -14,7 +14,9 @@ public interface KboPjDAO {
 
     void saveJoinForm(KboPjVO vo) throws Exception;
 
-    KboPjVO userChk(KboPjVO vo);
+    KboPjVO findLoginUser(String userId);
+
+    int updatePassword(@Param("userId") String userId, @Param("userPwd") String userPwd);
 
     KboPjVO findUserById(String userId);
 
