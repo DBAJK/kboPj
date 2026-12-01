@@ -124,6 +124,8 @@
               boardTitle=#{boardTitle}
               , MDF_DT= sysdate()
         WHERE boardId=#{boardId}
+            AND teamID=#{teamId}
+            AND userSeq=#{userSeq}
     </update>
 
     <select id="selectGamesByDate" parameterType="String" resultType="com.pj.kboPj.vo.KboPjVO">

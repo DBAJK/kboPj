@@ -57,14 +57,16 @@ public class KboPjService {
     public int getBoardCount(KboPjVO vo){
         return kboPjDAO.countBoards(vo);
     }
-    public void delFanBoard(KboPjVO vo){
-        kboPjDAO.delFanBoard(vo);
+    /** 본인 글만 삭제된다. 삭제된 건수 반환 (0 이면 권한 없음 또는 없는 글) */
+    public int delFanBoard(KboPjVO vo){
+        return kboPjDAO.delFanBoard(vo);
     }
     public void insertFanBoard(KboPjVO vo){
         kboPjDAO.insertFanBoard(vo);
     }
-    public void updateFanBoard(KboPjVO vo){
-        kboPjDAO.updateFanBoard(vo);
+    /** 본인 글만 수정된다. 수정된 건수 반환 (0 이면 권한 없음 또는 없는 글) */
+    public int updateFanBoard(KboPjVO vo){
+        return kboPjDAO.updateFanBoard(vo);
     }
 
     public List<KboPjVO> getGamesByDate(KboPjVO vo) {

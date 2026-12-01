@@ -333,8 +333,8 @@ public class KboPjController {
             vo.setTeamId(teamId);
             vo.setUserSeq(userSeq);
 
-            kboPjService.updateFanBoard(vo);
-            return "success";
+            // 작성자 · 팀이 일치하는 글만 수정된다
+            return kboPjService.updateFanBoard(vo) == 1 ? "success" : "fail";
         } catch (Exception e) {
             e.printStackTrace();
             return "error";
@@ -343,15 +343,19 @@ public class KboPjController {
 
     @RequestMapping(value = "/service/deleteBoard", method = RequestMethod.POST)
     @ResponseBody
-    public void delFanBoard(HttpSession session, KboPjVO vo, Model model,
+    public String delFanBoard(HttpSession session, KboPjVO vo,
                               @RequestParam("boardId") int boardId) {
-        int teamId = (int) session.getAttribute("userTeamId");
-        int userSeq = (int) session.getAttribute("userSeq");
+        Integer teamId = (Integer) session.getAttribute("userTeamId");
+        Integer userSeq = (Integer) session.getAttribute("userSeq");
+        if (teamId == null || userSeq == null) {
+            return "fail";
+        }
         vo.setBoardId(boardId);
         vo.setTeamId(teamId);
         vo.setUserSeq(userSeq);
 
-        kboPjService.delFanBoard(vo);
+        // 작성자 · 팀이 일치하는 글만 삭제된다
+        return kboPjService.delFanBoard(vo) == 1 ? "success" : "fail";
     }
 
 

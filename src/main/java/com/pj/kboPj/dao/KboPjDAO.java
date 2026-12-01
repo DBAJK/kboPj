@@ -27,10 +27,10 @@ public interface KboPjDAO {
     List<KboPjVO> selectAllBoards(KboPjVO vo);
     int countBoards(KboPjVO vo);
 
-    void delFanBoard(KboPjVO vo);
+    int delFanBoard(KboPjVO vo);
 
     void insertFanBoard(KboPjVO vo);
-    void updateFanBoard(KboPjVO vo);
+    int updateFanBoard(KboPjVO vo);
 
     List<KboPjVO> selectGamesByDate(KboPjVO vo);
 
