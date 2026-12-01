@@ -3,6 +3,8 @@ import pymysql
 import requests
 from bs4 import BeautifulSoup as bs
 
+from db_config import get_db_config
+
 url_base = 'https://www.koreabaseball.com/Record/Player/{category}'
 category_list = [
     'HitterBasic/Basic1.aspx',
@@ -20,10 +22,7 @@ category_map = {
 
 def get_connection():
     return pymysql.connect(
-        host='localhost',
-        user='root',
-        password='1234',
-        db='kboPj',
+        **get_db_config(),
         charset='utf8mb4',
         autocommit=True
     )

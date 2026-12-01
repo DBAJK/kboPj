@@ -1,9 +1,18 @@
-from apscheduler.schedulers.blocking import BlockingScheduler
+import os
 import subprocess
+import sys
+
+from apscheduler.schedulers.blocking import BlockingScheduler
+
+# 이 파일과 같은 폴더의 수집 스크립트를 현재 Python 으로 실행한다 (절대경로 · PC 별 경로 의존 제거)
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = ["playerRecord.py", "scoreBoard.py"]
+
 
 def run_scripts():
-    subprocess.run(["python", "D:/workspace/kboPj/src/main/webapp/resources/python/playerRecord.py"])
-    subprocess.run(["python", "D:/workspace/kboPj/src/main/webapp/resources/python/scoreBoard.py"])
+    for script in SCRIPTS:
+        subprocess.run([sys.executable, os.path.join(SCRIPT_DIR, script)], cwd=SCRIPT_DIR)
+
 
 scheduler = BlockingScheduler()
 

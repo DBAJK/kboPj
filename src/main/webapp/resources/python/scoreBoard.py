@@ -8,13 +8,7 @@ from bs4 import BeautifulSoup
 import mysql.connector
 import json
 from datetime import datetime
-# MySQL 설정
-DB_CONFIG = {
-    "host": "localhost",
-    "user": "root",
-    "password": "1234",
-    "database": "kboPj"
-}
+from db_config import get_db_config
 
 team_name_map = {
     '두산': 'doosan',
@@ -135,7 +129,7 @@ def parse_games(html):
     return games
 
 def save_to_db(games):
-    conn = mysql.connector.connect(**DB_CONFIG)
+    conn = mysql.connector.connect(**get_db_config())
     cursor = conn.cursor()
 
     try:
