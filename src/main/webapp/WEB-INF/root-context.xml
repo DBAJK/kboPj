@@ -26,5 +26,8 @@
         <property name="basePackage" value="com.pj.kboPj.dao"/>
     </bean>
 
-    <context:component-scan base-package="com.pj.kboPj"/>
+    <!-- 루트 컨텍스트 : 서비스 · DAO · 공통 빈. 컨트롤러는 servlet-context 에서만 등록한다 -->
+    <context:component-scan base-package="com.pj.kboPj">
+        <context:exclude-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+    </context:component-scan>
 </beans>
